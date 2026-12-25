@@ -255,6 +255,8 @@
   .detail-q{ color:var(--ink); }
   .detail-answer{ font-weight:700; }
   .teacher-group{ margin-bottom:26px; }
+  .group-filter{ display:flex; align-items:center; gap:8px; margin:0 0 8px; font-weight:800; font-size:13px; color:var(--ink-soft); }
+  .group-filter select{ min-width:130px; padding:7px 10px; border:2px solid var(--paper-line); border-radius:10px; font:inherit; background:#fff; color:var(--ink); }
   .teacher-heading{
     font-family:'Fredoka', sans-serif; font-size:17px; color:var(--ink); background:var(--paper);
     border:2px solid var(--paper-line); border-radius:10px; padding:8px 14px; margin:0 0 8px;
@@ -326,19 +328,9 @@
   <!-- TEACHER RESULTS (password protected) -->
   <section id="teacherPage" style="display:none;">
     <div class="page-card" style="text-align:left;">
-      <div class="print-only" id="printHead"></div>
       <h2 style="font-family:'Fredoka', sans-serif; font-size:21px; margin:0 0 6px;">📊 Ümumi Nəticələr</h2>
-      <p class="q-instruction no-print" style="text-align:left;">Müəllim və qrup üzrə süzgəc seç, sonra PDF kimi çap et və ya yüklə.</p>
-      <div class="filters no-print">
-        <select id="fTeacher" onchange="fillGroups(); renderResults()"></select>
-        <select id="fGroup" onchange="renderResults()"></select>
-        <input id="fSearch" placeholder="🔎 Şagird axtar" oninput="renderResults()">
-      </div>
       <div class="tools no-print">
         <button class="refresh-btn" onclick="loadResults()">🔄 Yenilə</button>
-        <button class="refresh-btn" onclick="window.print()">🖨️ PDF / Çap</button>
-        <button class="refresh-btn" onclick="downloadCsv()">⬇️ Excel (CSV) yüklə</button>
-        <label class="detail-toggle"><input type="checkbox" id="fDetails" onchange="renderResults()"> Sual-sual göstər</label>
       </div>
       <div class="results-summary" id="resultsSummary"></div>
       <div class="results-table-wrap" id="resultsTableWrap">
@@ -711,7 +703,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Enter' && document.getEleme
 /* ---------------- TEACHER RESULTS TABLE ---------------- */
 const TEACHER_ORDER = ["Qaçay müəllim","Aysel müəllimə","Humay müəllimə","Tavat müəllimə","Zərifə müəllimə","Firuzə müəllimə","Leyla müəllimə","Xəzər müəllim","Yasəmən müəllimə"];
 const NO_TEACHER = 'Naməlum müəllim';
-let allRecords = [], viewRecords = [];
+let allRecords = [];
 
 function pctColor(pct){ if(pct>=80) return '#3E8E5C'; if(pct>=60) return '#4C8FBF'; if(pct>=40) return '#F2B705'; return '#E8573F'; }
 function safeId(key){ return String(key).replace(/[^a-zA-Z0-9_-]/g, '_'); }
@@ -749,91 +741,61 @@ async function loadResults(){
     const data = await res.json();
     allRecords = (data.results || []).map((r,i) => Object.assign(r, { _key: r.id || ('r'+i) }));
     allRecords.sort((a,b)=> new Date(b.date) - new Date(a.date));
-    fillFilters();
     renderResults();
   }catch(err){
     wrap.innerHTML = '<div class="empty-note">Nəticələr yüklənərkən xəta baş verdi.<br><span style="font-size:11px;color:var(--marker);">Detal: '+esc(err && err.message ? err.message : String(err))+'</span></div>';
     console.error('Load error:', err);
   }
 }
-function fillFilters(){
-  const tSel = document.getElementById('fTeacher'), cur = tSel.value;
-  const teachers = sortTeachers([...new Set(allRecords.map(r => r.teacher || NO_TEACHER))]);
-  tSel.innerHTML = '<option value="">Bütün müəllimlər</option>' + teachers.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
-  tSel.value = teachers.includes(cur) ? cur : '';
-  fillGroups();
-}
-function groupNum(g){ const m = String(g == null ? '' : g).match(/\d+/); return m ? String(parseInt(m[0], 10)) : ''; }
-function fillGroups(){
-  const t = document.getElementById('fTeacher').value, gSel = document.getElementById('fGroup'), cur = gSel.value;
-  const nums = allRecords.filter(r => !t || (r.teacher || NO_TEACHER) === t).map(r => groupNum(r.group));
-  const list = [...new Set(nums.filter(n => n !== ''))].sort((a,b) => a - b), hasNone = nums.some(n => n === '');
-  gSel.innerHTML = '<option value="">Bütün qruplar</option>' + list.map(n => `<option value="${n}">Qrup ${n}</option>`).join('') + (hasNone ? '<option value="none">Rəqəmsiz</option>' : '');
-  gSel.value = (list.includes(cur) || (cur === 'none' && hasNone)) ? cur : '';
-}
+const groupFilter = {};   // hər müəllim üçün seçilmiş qrup
 function renderResults(){
   const wrap = document.getElementById('resultsTableWrap');
-  const t = document.getElementById('fTeacher').value, g = document.getElementById('fGroup').value;
-  const q = document.getElementById('fSearch').value.trim().toLowerCase();
-  const open = document.getElementById('fDetails').checked;
-  viewRecords = allRecords.filter(r =>
-    (!t || (r.teacher || NO_TEACHER) === t) && (!g || (g === 'none' ? groupNum(r.group) === '' : groupNum(r.group) === g)) &&
-    (!q || (r.first + ' ' + r.last).toLowerCase().includes(q)));
+  const avg = allRecords.length ? (allRecords.reduce((n, r) => n + Number(r.pct || 0), 0) / allRecords.length).toFixed(1) : '—';
+  document.getElementById('resultsSummary').textContent = `Şagird sayı: ${allRecords.length} · Orta bal: ${avg} / 100`;
 
-  const avg = viewRecords.length ? (viewRecords.reduce((n, r) => n + Number(r.pct || 0), 0) / viewRecords.length).toFixed(1) : '—';
-  document.getElementById('resultsSummary').textContent = `Şagird sayı: ${viewRecords.length} · Orta bal: ${avg} / 100`;
-  document.getElementById('printHead').innerHTML =
-    `<img class="js-logo" alt="" style="height:46px;width:auto;vertical-align:middle;margin-right:10px;" src="${LOGO}">` +
-    `${esc(TEST_NAME)} · ${esc(t || 'Bütün müəllimlər')} · ${esc(g ? (g === 'none' ? 'Rəqəmsiz' : 'Qrup ' + g) : 'Bütün qruplar')} · ${new Date().toLocaleDateString('az-AZ')}`;
-
-  if(!viewRecords.length){
-    wrap.innerHTML = '<div class="empty-note">' + (allRecords.length ? 'Seçilmiş süzgəc üzrə nəticə yoxdur.' : 'Hələ heç bir nəticə yoxdur.') + '</div>';
+  if(!allRecords.length){
+    wrap.innerHTML = '<div class="empty-note">Hələ heç bir nəticə yoxdur.</div>';
     return;
   }
   const by = {};
-  viewRecords.forEach(r => {
+  allRecords.forEach(r => {
     const d = new Date(r.date);
     const dateStr = d.toLocaleDateString('az-AZ') + ' ' + d.toLocaleTimeString('az-AZ', {hour:'2-digit', minute:'2-digit'});
     const row = `<tr>
       <td><button class="student-name-btn" onclick="toggleDetail('${esc(r._key)}')">${esc(r.first)} ${esc(r.last)}</button></td>
-      <td>${esc(r.group || '—')}</td>
+      <td>${esc(groupNum(r.group) || '—')}</td>
       <td>${esc(r.score)}/${esc(r.max)}</td>
       <td><span class="pct-pill" style="background:${pctColor(r.pct)}">${esc(r.pct)}/100</span></td>
       <td>${esc(dateStr)}</td>
     </tr>
-    <tr class="detail-row" id="detail-${safeId(r._key)}" style="display:${open ? 'table-row' : 'none'};"><td colspan="5">${generateDetailHtml(r)}</td></tr>`;
-    (by[r.teacher || NO_TEACHER] = by[r.teacher || NO_TEACHER] || []).push(row);
+    <tr class="detail-row" id="detail-${safeId(r._key)}" style="display:none;"><td colspan="5">${generateDetailHtml(r)}</td></tr>`;
+    (by[r.teacher || NO_TEACHER] = by[r.teacher || NO_TEACHER] || []).push({ num: groupNum(r.group), html: row });
   });
-  wrap.innerHTML = sortTeachers(Object.keys(by)).map(name => `<div class="teacher-group">
-      <h3 class="teacher-heading">🧑‍🏫 ${esc(name)} <span class="teacher-count">(${by[name].length} şagird)</span></h3>
+  wrap.innerHTML = sortTeachers(Object.keys(by)).map(name => {
+    const rows = by[name];
+    const nums = [...new Set(rows.map(x => x.num))].sort((a,b) => a - b);
+    if(!nums.includes(groupFilter[name])) delete groupFilter[name];
+    const sel = groupFilter[name];
+    const shown = sel === undefined ? rows : rows.filter(x => x.num === sel);
+    const options = '<option value="all">Hamısı</option>' + nums.map(n =>
+      `<option value="${n}"${n === sel ? ' selected' : ''}>${n || '—'}</option>`).join('');
+    return `<div class="teacher-group">
+      <h3 class="teacher-heading">🧑‍🏫 ${esc(name)} <span class="teacher-count">(${shown.length} şagird)</span></h3>
+      <label class="group-filter no-print">Qrup: <select data-teacher="${esc(name)}">${options}</select></label>
       <div class="results-table-wrap"><table class="results-table">
         <thead><tr><th>Şagird</th><th>Qrup</th><th>Bal</th><th>Faiz</th><th>Tarix</th></tr></thead>
-        <tbody>${by[name].join('')}</tbody></table></div></div>`).join('');
+        <tbody>${shown.map(x => x.html).join('')}</tbody></table></div></div>`;
+  }).join('');
 }
-
-/* ---- Excel (CSV) yüklə: cari süzgəcə uyğun ---- */
-function csvSafe(v){
-  v = v == null ? '' : String(v);
-  if(/^[=+\-@]/.test(v)) v = "'" + v;
-  return '"' + v.replace(/"/g, '""') + '"';
-}
-function downloadCsv(){
-  if(!viewRecords.length){ alert('Yükləmək üçün nəticə yoxdur.'); return; }
-  const head = ['Tarix','Müəllim','Qrup','Ad','Soyad','Bal','Max','Faiz'];
-  for(let i = 1; i <= TOTAL_Q; i++) head.push('Q' + i);
-  const rows = viewRecords.map(r => {
-    const d = new Date(r.date), det = r.details || [];
-    const row = [d.toLocaleDateString('az-AZ') + ' ' + d.toLocaleTimeString('az-AZ', {hour:'2-digit', minute:'2-digit'}),
-      r.teacher || NO_TEACHER, r.group || '', r.first, r.last, r.score, r.max, r.pct];
-    for(let i = 0; i < TOTAL_Q; i++) row.push(det[i] ? (det[i].isCorrect ? '✓' : '✗') : '');
-    return row;
-  });
-  const csv = '\ufeff' + [head].concat(rows).map(r => r.map(csvSafe).join(';')).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = 'a2-flyers-listening1-neticeler.csv';
-  document.body.appendChild(a); a.click(); a.remove();
-}
+function groupNum(g){ const m = String(g == null ? '' : g).match(/\d+/); return m ? String(parseInt(m[0], 10)) : ''; }
+document.getElementById('resultsTableWrap').addEventListener('change', e => {
+  const name = e.target.dataset.teacher;
+  if(name === undefined) return;
+  if(e.target.value === 'all') delete groupFilter[name]; else groupFilter[name] = e.target.value;
+  renderResults();
+  const again = [...document.querySelectorAll('select[data-teacher]')].find(x => x.dataset.teacher === name);
+  if(again) again.focus();
+});
 </script>
 
 <!-- PDF: hər şagirdin nəticəsini PDF kimi yükləmə -->
