@@ -625,16 +625,14 @@ async function saveResult(record){
   }
 }
 
-/* ---- səhifə yenilənəndə davam et ---- */
+/* ---- səhifə yenilənəndə girişə qayıt ---- */
 (function init(){
   const st = loadState();
   if(!st || !st.student) return;
-  state = st;
-  showApp();
-  if(state.pending){ showFinished(false); sendPending(); return; }
-  renderPart();
-  if(Date.now() >= state.endAt){ submitTest(true); return; }
-  startTimer();
+  /* Səhifə yenilənəndə imtahan davam etmir — girişə qayıdır.
+     Yalnız bitmiş, amma göndərilməmiş nəticə itməsin deyə yenidən göndərilir. */
+  if(st.pending){ state = st; showApp(); showFinished(false); sendPending(); return; }
+  clearState();
 })();
 
 /* ---------------- TEACHER / ADMIN ACCESS ---------------- */
