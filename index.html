@@ -193,6 +193,23 @@
   .audio-btn{ font-family:'Fredoka', sans-serif; font-weight:600; font-size:20px; padding:12px 26px; border-radius:14px; border:2px solid var(--ink); background:var(--sky); color:#fff; cursor:pointer; box-shadow:var(--shadow); }
   .audio-btn:disabled{ opacity:.6; cursor:not-allowed; }
   .audio-info{ margin-top:8px; font-weight:800; font-size:14px; color:var(--ink-soft); }
+  .nav-row{ flex-wrap:wrap; }
+  .filters{ display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 10px; }
+  .filters select, .filters input{ flex:1 1 150px; padding:10px 12px; border:2px solid var(--paper-line); border-radius:10px; font:inherit; font-weight:700; background:#fff; color:var(--ink); }
+  .tools{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; }
+  .detail-toggle{ font-weight:800; font-size:13px; color:var(--ink-soft); display:flex; align-items:center; gap:6px; }
+  .results-summary{ font-weight:800; font-size:13.5px; color:var(--ink-soft); margin:6px 0 4px; }
+  .print-only{ display:none; }
+  @media print{
+    @page{ margin:12mm; }
+    body{ background:#fff !important; }
+    #gateOverlay, #teacherGate, header, .student-strip, .progress-wrap, .no-print{ display:none !important; }
+    .print-only{ display:block !important; margin-bottom:10px; font-weight:800; font-size:13px; }
+    .page-card{ border:0 !important; box-shadow:none !important; padding:0 !important; }
+    .teacher-group{ break-inside:avoid; }
+    .student-name-btn{ border:0 !important; background:none !important; color:#000 !important; }
+    .pct-pill{ background:none !important; color:#000 !important; padding:0 !important; font-size:13px !important; }
+  }
   .qblock{ text-align:left; padding:14px 0; border-top:2px solid var(--paper-line); }
   .qtext{ font-size:18px; font-weight:800; margin-bottom:10px; line-height:1.4; }
   .opts.tf{ display:flex; flex-direction:row; gap:10px; }
@@ -273,8 +290,6 @@
       <option value="Yasəmən müəllimə">Yasəmən müəllimə</option>
     </select>
     <input id="gateGroup" placeholder="Qrup / Sinif" autocomplete="off">
-    <button class="sound-check" type="button" onclick="soundCheck()">🔊 Səsi yoxla</button>
-    <div class="gate-hint" id="soundMsg"></div>
     <div class="gate-error" id="gateError"></div>
     <button class="primary-btn" onclick="startTest()">Başla ➜</button>
     <button class="teacher-login-link" onclick="openLogin('teacher')">🔑 Müəllim girişi</button>
@@ -311,10 +326,21 @@
   <!-- TEACHER RESULTS (password protected) -->
   <section id="teacherPage" style="display:none;">
     <div class="page-card" style="text-align:left;">
+      <div class="print-only" id="printHead"></div>
       <h2 style="font-family:'Fredoka', sans-serif; font-size:21px; margin:0 0 6px;">📊 Ümumi Nəticələr</h2>
-      <p class="q-instruction" style="text-align:left;">Bütün şagirdlərin nəticələri müəllim üzrə qruplaşdırılıb.</p>
-      <div class="share-note">ℹ️ Bu siyahı yalnız müəllimlər üçündür.</div>
-      <button class="refresh-btn" onclick="loadResults()">🔄 Yenilə</button>
+      <p class="q-instruction no-print" style="text-align:left;">Müəllim və qrup üzrə süzgəc seç, sonra PDF kimi çap et və ya yüklə.</p>
+      <div class="filters no-print">
+        <select id="fTeacher" onchange="fillGroups(); renderResults()"></select>
+        <select id="fGroup" onchange="renderResults()"></select>
+        <input id="fSearch" placeholder="🔎 Şagird axtar" oninput="renderResults()">
+      </div>
+      <div class="tools no-print">
+        <button class="refresh-btn" onclick="loadResults()">🔄 Yenilə</button>
+        <button class="refresh-btn" onclick="window.print()">🖨️ PDF / Çap</button>
+        <button class="refresh-btn" onclick="downloadCsv()">⬇️ Excel (CSV) yüklə</button>
+        <label class="detail-toggle"><input type="checkbox" id="fDetails" onchange="renderResults()"> Sual-sual göstər</label>
+      </div>
+      <div class="results-summary" id="resultsSummary"></div>
       <div class="results-table-wrap" id="resultsTableWrap">
         <div class="empty-note">Yüklənir...</div>
       </div>
@@ -328,19 +354,7 @@
 <div id="teacherGate" style="display:none;position:fixed;inset:0;background:rgba(44,59,78,0.55);backdrop-filter:blur(3px);align-items:center;justify-content:center;z-index:250;padding:16px;">
   <div class="gate-card">
     <h2 id="tgTitle">🔑 Müəllim girişi</h2>
-    <p id="tgText">Müəllimini seç və parolu daxil et.</p>
-    <select id="tgTeacher">
-      <option value="">-- Müəllimi seç --</option>
-      <option value="Qaçay müəllim">Qaçay müəllim</option>
-      <option value="Aysel müəllimə">Aysel müəllimə</option>
-      <option value="Humay müəllimə">Humay müəllimə</option>
-      <option value="Tavat müəllimə">Tavat müəllimə</option>
-      <option value="Zərifə müəllimə">Zərifə müəllimə</option>
-      <option value="Firuzə müəllimə">Firuzə müəllimə</option>
-      <option value="Leyla müəllimə">Leyla müəllimə</option>
-      <option value="Xəzər müəllim">Xəzər müəllim</option>
-      <option value="Yasəmən müəllimə">Yasəmən müəllimə</option>
-    </select>
+    <p id="tgText">Parolu daxil et.</p>
     <div class="pw-wrap">
       <input id="teacherPassword" type="password" placeholder="Parol" autocomplete="off">
       <button type="button" class="eye" id="eyeBtn" onclick="togglePw()" title="Parolu göstər/gizlət">👁️</button>
@@ -425,16 +439,6 @@ function speakChunks(chunks, onDone){
     speechSynthesis.speak(u);
   })(0);
 }
-function soundCheck(){
-  const msg = document.getElementById('soundMsg');
-  if(!('speechSynthesis' in window)){ msg.textContent = '⚠️ Bu brauzer səsləndirməni dəstəkləmir. Chrome, Edge və ya Safari işlət.'; return; }
-  speakChunks([
-    { text: 'Hello! Can you hear me? This is a sound check.', v: 'F' },
-    { text: 'Hi! I am a boy. Can you hear me, too?', v: 'M', boy: true }
-  ]);
-  msg.textContent = '🔊 İki səsi də eşidirsənsə, hazırsan. / If you hear both voices, you are ready.';
-}
-
 /* ---- giriş ---- */
 function startTest(){
   const first = document.getElementById('gateFirst').value.trim();
@@ -541,8 +545,6 @@ function updateProgress(){
 /* ---- qiymətləndirmə (cavab açarı şagirdə göstərilmir) ---- */
 async function submitTest(auto){
   if(submitting) return;
-  const unanswered = state.answers.filter(a => a === null).length;
-  if(!auto && unanswered > 0 && !confirm(`${unanswered} questions are not answered. Submit anyway?\n${unanswered} sual cavabsızdır. Yenə də göndərmək istəyirsən?`)) return;
   submitting = true; clearInterval(timerId); stopAudio();
 
   let correct = 0; const details = [];
@@ -622,14 +624,13 @@ async function saveResult(record){
 
 /* ---------------- TEACHER / ADMIN ACCESS ---------------- */
 const TEACHER_PASSWORD = 'imtahan2026';
-const ADMIN_PASSWORD = 'td.link2026';
-let loginMode = 'teacher', resultsFilter = null;
+const ADMIN_PASSWORD = 'admin2026';
+let loginMode = 'teacher';
 function openLogin(mode){
   loginMode = mode;
   const isAdmin = mode === 'admin';
   document.getElementById('tgTitle').textContent = isAdmin ? '⚙️ Admin girişi' : '🔑 Müəllim girişi';
-  document.getElementById('tgText').textContent = isAdmin ? 'Bütün nəticələri görmək üçün admin parolunu daxil et.' : 'Müəllimini seç və parolu daxil et.';
-  document.getElementById('tgTeacher').style.display = isAdmin ? 'none' : 'block';
+  document.getElementById('tgText').textContent = isAdmin ? 'Admin parolunu daxil et.' : 'Müəllim parolunu daxil et.';
   const pw = document.getElementById('teacherPassword');
   pw.value = ''; pw.type = 'password';
   document.getElementById('eyeBtn').textContent = '👁️';
@@ -647,10 +648,7 @@ function togglePw(){
 function checkLogin(){
   const val = document.getElementById('teacherPassword').value;
   const err = document.getElementById('teacherError');
-  const isAdmin = loginMode === 'admin';
-  if(!isAdmin && !document.getElementById('tgTeacher').value){ err.textContent = 'Müəllimi seç.'; return; }
-  if(val !== (isAdmin ? ADMIN_PASSWORD : TEACHER_PASSWORD)){ err.textContent = 'Parol yanlışdır.'; return; }
-  resultsFilter = isAdmin ? null : document.getElementById('tgTeacher').value;
+  if(val !== (loginMode === 'admin' ? ADMIN_PASSWORD : TEACHER_PASSWORD)){ err.textContent = 'Parol yanlışdır.'; return; }
   closeTeacherLogin();
   document.getElementById('gateOverlay').style.display = 'none';
   document.getElementById('appMain').style.display = 'block';
@@ -665,108 +663,129 @@ document.addEventListener('keydown', (e)=>{
 });
 
 /* ---------------- TEACHER RESULTS TABLE ---------------- */
-function pctColor(pct){
-  if(pct>=80) return '#3E8E5C';
-  if(pct>=60) return '#4C8FBF';
-  if(pct>=40) return '#F2B705';
-  return '#E8573F';
-}
-function safeId(key){
-  return String(key).replace(/[^a-zA-Z0-9_-]/g, '_');
-}
+const TEACHER_ORDER = ["Qaçay müəllim","Aysel müəllimə","Humay müəllimə","Tavat müəllimə","Zərifə müəllimə","Firuzə müəllimə","Leyla müəllimə","Xəzər müəllim","Yasəmən müəllimə"];
+const NO_TEACHER = 'Naməlum müəllim';
+let allRecords = [], viewRecords = [];
+
+function pctColor(pct){ if(pct>=80) return '#3E8E5C'; if(pct>=60) return '#4C8FBF'; if(pct>=40) return '#F2B705'; return '#E8573F'; }
+function safeId(key){ return String(key).replace(/[^a-zA-Z0-9_-]/g, '_'); }
 function toggleDetail(key){
   const row = document.getElementById('detail-'+safeId(key));
-  if(!row) return;
-  row.style.display = row.style.display === 'none' ? 'table-row' : 'none';
+  if(row) row.style.display = row.style.display === 'none' ? 'table-row' : 'none';
+}
+function sortTeachers(names){
+  return names.sort((a,b)=>{
+    const ia = TEACHER_ORDER.indexOf(a), ib = TEACHER_ORDER.indexOf(b);
+    if(ia === -1 && ib === -1) return a.localeCompare(b);
+    if(ia === -1) return 1; if(ib === -1) return -1;
+    return ia - ib;
+  });
 }
 function generateDetailHtml(r){
   const items = r.details;
-  if(!items || !items.length){
-    return '<div class="empty-note" style="padding:8px 0;">ℹ️ Bu nəticə üçün sual-sual ətraflı məlumat mövcud deyil.</div>';
-  }
-  const rows = items.map((it,i)=>{
-    const cls = it.isCorrect ? 'detail-item correct' : 'detail-item incorrect';
-    const icon = it.isCorrect ? '✔' : '✘';
-    const selectedLabel = it.selectedText != null && it.selectedText !== '' ? it.selectedText : '(cavab verilməyib)';
-    return `<div class="${cls}">
-      <span class="detail-icon">${icon}</span>
-      <span class="detail-q">${i+1}. ${it.q}</span><br>
-      <span class="detail-answer">Cavab: <b>${selectedLabel}</b>${it.isCorrect ? '' : ' — Gözlənilən: <b>'+it.correctText+'</b>'}</span>
+  if(!items || !items.length) return '<div class="empty-note" style="padding:8px 0;">ℹ️ Bu nəticə üçün sual-sual ətraflı məlumat mövcud deyil.</div>';
+  return '<div class="detail-wrap">' + items.map((it,i)=>{
+    const sel = it.selectedText != null && it.selectedText !== '' ? esc(it.selectedText) : '(cavab verilməyib)';
+    return `<div class="detail-item ${it.isCorrect ? 'correct' : 'incorrect'}">
+      <span class="detail-icon">${it.isCorrect ? '✔' : '✘'}</span>
+      <span class="detail-q">${esc(it.q)}</span><br>
+      <span class="detail-answer">Cavab: <b>${sel}</b>${it.isCorrect ? '' : ' — Gözlənilən: <b>' + esc(it.correctText) + '</b>'}</span>
     </div>`;
-  }).join('');
-  return `<div class="detail-wrap">${rows}</div>`;
+  }).join('') + '</div>';
 }
 
 async function loadResults(){
   const wrap = document.getElementById('resultsTableWrap');
   if(!wrap) return;
   wrap.innerHTML = '<div class="empty-note">Yüklənir...</div>';
-
   try{
     const res = await withRetry(() => fetch(SHEETS_URL).then(r => { if(!r.ok) throw new Error('HTTP '+r.status); return r; }), 3, 1200);
     const data = await res.json();
-    const records = data.results || [];
-    let records2 = records; if(resultsFilter) records2 = records.filter(r => r.teacher === resultsFilter);
-    records.length = 0; records2.forEach(r => records.push(r));
-    records.forEach(r => { r._key = r.id; });
-    records.sort((a,b)=> new Date(b.date) - new Date(a.date));
-
-    if(records.length===0){
-      wrap.innerHTML = '<div class="empty-note">Hələ heç bir nəticə yoxdur.</div>';
-      return;
-    }
-
-    const rows = records.map(r=>{
-      const d = new Date(r.date);
-      const dateStr = d.toLocaleDateString('az-AZ') + ' ' + d.toLocaleTimeString('az-AZ',{hour:'2-digit',minute:'2-digit'});
-      return `<tr>
-        <td><button class="student-name-btn" onclick="toggleDetail('${r._key}')">${r.first} ${r.last}</button></td>
-        <td>${r.group}</td>
-        <td>${r.score}/${r.max}</td>
-        <td><span class="pct-pill" style="background:${pctColor(r.pct)}">${r.pct}/100</span></td>
-        <td>${dateStr}</td>
-      </tr>
-      <tr class="detail-row" id="detail-${safeId(r._key)}" style="display:none;">
-        <td colspan="5">${generateDetailHtml(r)}</td>
-      </tr>`;
-    });
-
-    const byTeacher = {};
-    records.forEach((r,i)=>{
-      const t = r.teacher || 'Naməlum müəllim';
-      if(!byTeacher[t]) byTeacher[t] = [];
-      byTeacher[t].push(rows[i]);
-    });
-
-    const teacherOrder = ["Qaçay müəllim","Aysel müəllimə","Humay müəllimə","Tavat müəllimə",
-      "Zərifə müəllimə","Firuzə müəllimə","Leyla müəllimə","Xəzər müəllim","Yasəmən müəllimə"];
-    const teacherNames = Object.keys(byTeacher).sort((a,b)=>{
-      const ia = teacherOrder.indexOf(a), ib = teacherOrder.indexOf(b);
-      if(ia===-1 && ib===-1) return a.localeCompare(b);
-      if(ia===-1) return 1;
-      if(ib===-1) return -1;
-      return ia-ib;
-    });
-
-    const groupsHtml = teacherNames.map(t=>{
-      return `<div class="teacher-group">
-        <h3 class="teacher-heading">🧑‍🏫 ${t} <span class="teacher-count">(${byTeacher[t].length} şagird)</span></h3>
-        <div class="results-table-wrap">
-          <table class="results-table">
-            <thead><tr>
-              <th>Şagird</th><th>Qrup</th><th>Bal</th><th>Faiz</th><th>Tarix</th>
-            </tr></thead>
-            <tbody>${byTeacher[t].join('')}</tbody>
-          </table>
-        </div>
-      </div>`;
-    }).join('');
-
-    wrap.innerHTML = groupsHtml;
+    allRecords = (data.results || []).map((r,i) => Object.assign(r, { _key: r.id || ('r'+i) }));
+    allRecords.sort((a,b)=> new Date(b.date) - new Date(a.date));
+    fillFilters();
+    renderResults();
   }catch(err){
-    wrap.innerHTML = '<div class="empty-note">Nəticələr yüklənərkən xəta baş verdi.<br><span style="font-size:11px;color:var(--marker);">Detal: '+(err && err.message ? err.message : String(err))+'</span></div>';
+    wrap.innerHTML = '<div class="empty-note">Nəticələr yüklənərkən xəta baş verdi.<br><span style="font-size:11px;color:var(--marker);">Detal: '+esc(err && err.message ? err.message : String(err))+'</span></div>';
     console.error('Load error:', err);
   }
+}
+function fillFilters(){
+  const tSel = document.getElementById('fTeacher'), cur = tSel.value;
+  const teachers = sortTeachers([...new Set(allRecords.map(r => r.teacher || NO_TEACHER))]);
+  tSel.innerHTML = '<option value="">Bütün müəllimlər</option>' + teachers.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+  tSel.value = teachers.includes(cur) ? cur : '';
+  fillGroups();
+}
+function fillGroups(){
+  const t = document.getElementById('fTeacher').value, gSel = document.getElementById('fGroup'), cur = gSel.value;
+  const groups = [...new Set(allRecords.filter(r => !t || (r.teacher || NO_TEACHER) === t).map(r => r.group || '—'))]
+    .sort((a,b) => String(a).localeCompare(String(b), 'az', {numeric:true}));
+  gSel.innerHTML = '<option value="">Bütün qruplar</option>' + groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+  gSel.value = groups.includes(cur) ? cur : '';
+}
+function renderResults(){
+  const wrap = document.getElementById('resultsTableWrap');
+  const t = document.getElementById('fTeacher').value, g = document.getElementById('fGroup').value;
+  const q = document.getElementById('fSearch').value.trim().toLowerCase();
+  const open = document.getElementById('fDetails').checked;
+  viewRecords = allRecords.filter(r =>
+    (!t || (r.teacher || NO_TEACHER) === t) && (!g || (r.group || '—') === g) &&
+    (!q || (r.first + ' ' + r.last).toLowerCase().includes(q)));
+
+  const avg = viewRecords.length ? (viewRecords.reduce((n, r) => n + Number(r.pct || 0), 0) / viewRecords.length).toFixed(1) : '—';
+  document.getElementById('resultsSummary').textContent = `Şagird sayı: ${viewRecords.length} · Orta bal: ${avg} / 100`;
+  document.getElementById('printHead').innerHTML =
+    `<img class="js-logo" alt="" style="height:46px;width:auto;vertical-align:middle;margin-right:10px;" src="${LOGO}">` +
+    `${esc(TEST_NAME)} · ${esc(t || 'Bütün müəllimlər')} · ${esc(g || 'Bütün qruplar')} · ${new Date().toLocaleDateString('az-AZ')}`;
+
+  if(!viewRecords.length){
+    wrap.innerHTML = '<div class="empty-note">' + (allRecords.length ? 'Seçilmiş süzgəc üzrə nəticə yoxdur.' : 'Hələ heç bir nəticə yoxdur.') + '</div>';
+    return;
+  }
+  const by = {};
+  viewRecords.forEach(r => {
+    const d = new Date(r.date);
+    const dateStr = d.toLocaleDateString('az-AZ') + ' ' + d.toLocaleTimeString('az-AZ', {hour:'2-digit', minute:'2-digit'});
+    const row = `<tr>
+      <td><button class="student-name-btn" onclick="toggleDetail('${esc(r._key)}')">${esc(r.first)} ${esc(r.last)}</button></td>
+      <td>${esc(r.group || '—')}</td>
+      <td>${esc(r.score)}/${esc(r.max)}</td>
+      <td><span class="pct-pill" style="background:${pctColor(r.pct)}">${esc(r.pct)}/100</span></td>
+      <td>${esc(dateStr)}</td>
+    </tr>
+    <tr class="detail-row" id="detail-${safeId(r._key)}" style="display:${open ? 'table-row' : 'none'};"><td colspan="5">${generateDetailHtml(r)}</td></tr>`;
+    (by[r.teacher || NO_TEACHER] = by[r.teacher || NO_TEACHER] || []).push(row);
+  });
+  wrap.innerHTML = sortTeachers(Object.keys(by)).map(name => `<div class="teacher-group">
+      <h3 class="teacher-heading">🧑‍🏫 ${esc(name)} <span class="teacher-count">(${by[name].length} şagird)</span></h3>
+      <div class="results-table-wrap"><table class="results-table">
+        <thead><tr><th>Şagird</th><th>Qrup</th><th>Bal</th><th>Faiz</th><th>Tarix</th></tr></thead>
+        <tbody>${by[name].join('')}</tbody></table></div></div>`).join('');
+}
+
+/* ---- Excel (CSV) yüklə: cari süzgəcə uyğun ---- */
+function csvSafe(v){
+  v = v == null ? '' : String(v);
+  if(/^[=+\-@]/.test(v)) v = "'" + v;
+  return '"' + v.replace(/"/g, '""') + '"';
+}
+function downloadCsv(){
+  if(!viewRecords.length){ alert('Yükləmək üçün nəticə yoxdur.'); return; }
+  const head = ['Tarix','Müəllim','Qrup','Ad','Soyad','Bal','Max','Faiz'];
+  for(let i = 1; i <= TOTAL_Q; i++) head.push('Q' + i);
+  const rows = viewRecords.map(r => {
+    const d = new Date(r.date), det = r.details || [];
+    const row = [d.toLocaleDateString('az-AZ') + ' ' + d.toLocaleTimeString('az-AZ', {hour:'2-digit', minute:'2-digit'}),
+      r.teacher || NO_TEACHER, r.group || '', r.first, r.last, r.score, r.max, r.pct];
+    for(let i = 0; i < TOTAL_Q; i++) row.push(det[i] ? (det[i].isCorrect ? '✓' : '✗') : '');
+    return row;
+  });
+  const csv = '\ufeff' + [head].concat(rows).map(r => r.map(csvSafe).join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'a2-flyers-listening1-neticeler.csv';
+  document.body.appendChild(a); a.click(); a.remove();
 }
 </script>
 
