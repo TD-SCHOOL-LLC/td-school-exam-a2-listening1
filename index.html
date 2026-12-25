@@ -605,7 +605,7 @@ async function withRetry(fn, attempts, delayMs){
   }
   throw lastErr;
 }
-const SHEETS_URL = 'https://script.google.com/macros/s/AKfycbxSTQm5e2fZRKFNP1-pP9d5j7-uxxTQu0qwvDDYTq3gMzRChYBhEwI68A7V-W5ec-Ny/exec';
+const SHEETS_URL = 'https://script.google.com/macros/s/AKfycbxL-17rwVMQFD2niOqFQYMhzsbNi9zWtbaQS3tHCHzcriD6iGyqzVh1LMWAruFGYkJh/exec';
 async function saveResult(record){
   const body = JSON.stringify(record);
   try{
@@ -763,12 +763,13 @@ function fillFilters(){
   tSel.value = teachers.includes(cur) ? cur : '';
   fillGroups();
 }
+function groupNum(g){ const m = String(g == null ? '' : g).match(/\d+/); return m ? String(parseInt(m[0], 10)) : ''; }
 function fillGroups(){
   const t = document.getElementById('fTeacher').value, gSel = document.getElementById('fGroup'), cur = gSel.value;
-  const groups = [...new Set(allRecords.filter(r => !t || (r.teacher || NO_TEACHER) === t).map(r => r.group || '—'))]
-    .sort((a,b) => String(a).localeCompare(String(b), 'az', {numeric:true}));
-  gSel.innerHTML = '<option value="">Bütün qruplar</option>' + groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
-  gSel.value = groups.includes(cur) ? cur : '';
+  const nums = allRecords.filter(r => !t || (r.teacher || NO_TEACHER) === t).map(r => groupNum(r.group));
+  const list = [...new Set(nums.filter(n => n !== ''))].sort((a,b) => a - b), hasNone = nums.some(n => n === '');
+  gSel.innerHTML = '<option value="">Bütün qruplar</option>' + list.map(n => `<option value="${n}">Qrup ${n}</option>`).join('') + (hasNone ? '<option value="none">Rəqəmsiz</option>' : '');
+  gSel.value = (list.includes(cur) || (cur === 'none' && hasNone)) ? cur : '';
 }
 function renderResults(){
   const wrap = document.getElementById('resultsTableWrap');
@@ -776,14 +777,14 @@ function renderResults(){
   const q = document.getElementById('fSearch').value.trim().toLowerCase();
   const open = document.getElementById('fDetails').checked;
   viewRecords = allRecords.filter(r =>
-    (!t || (r.teacher || NO_TEACHER) === t) && (!g || (r.group || '—') === g) &&
+    (!t || (r.teacher || NO_TEACHER) === t) && (!g || (g === 'none' ? groupNum(r.group) === '' : groupNum(r.group) === g)) &&
     (!q || (r.first + ' ' + r.last).toLowerCase().includes(q)));
 
   const avg = viewRecords.length ? (viewRecords.reduce((n, r) => n + Number(r.pct || 0), 0) / viewRecords.length).toFixed(1) : '—';
   document.getElementById('resultsSummary').textContent = `Şagird sayı: ${viewRecords.length} · Orta bal: ${avg} / 100`;
   document.getElementById('printHead').innerHTML =
     `<img class="js-logo" alt="" style="height:46px;width:auto;vertical-align:middle;margin-right:10px;" src="${LOGO}">` +
-    `${esc(TEST_NAME)} · ${esc(t || 'Bütün müəllimlər')} · ${esc(g || 'Bütün qruplar')} · ${new Date().toLocaleDateString('az-AZ')}`;
+    `${esc(TEST_NAME)} · ${esc(t || 'Bütün müəllimlər')} · ${esc(g ? (g === 'none' ? 'Rəqəmsiz' : 'Qrup ' + g) : 'Bütün qruplar')} · ${new Date().toLocaleDateString('az-AZ')}`;
 
   if(!viewRecords.length){
     wrap.innerHTML = '<div class="empty-note">' + (allRecords.length ? 'Seçilmiş süzgəc üzrə nəticə yoxdur.' : 'Hələ heç bir nəticə yoxdur.') + '</div>';
@@ -834,6 +835,137 @@ function downloadCsv(){
   document.body.appendChild(a); a.click(); a.remove();
 }
 </script>
+
+<!-- PDF: hər şagirdin nəticəsini PDF kimi yükləmə -->
+<style>
+  .pdf-btn{ font-family:'Nunito', sans-serif; font-weight:800; font-size:12px; padding:6px 10px; border-radius:8px; border:2px solid var(--ink); background:var(--card); color:var(--ink); cursor:pointer; white-space:nowrap; }
+  .pdf-btn:hover{ background:var(--ink); color:#fff; }
+  .pdf-btn[disabled]{ opacity:.6; cursor:wait; }
+  @media print{ .pdf-cell, .pdf-th{ display:none !important; } }
+</style>
+<script>
+(function(){
+  var LIBS = [
+    'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
+  ];
+  var libsPromise = null;
+  function loadScript(src){
+    return new Promise(function(res, rej){
+      var s = document.createElement('script'); s.src = src; s.onload = res;
+      s.onerror = function(){ rej(new Error('Yüklənmədi: ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function loadLibs(){
+    if(window.html2canvas && window.jspdf) return Promise.resolve();
+    if(!libsPromise) libsPromise = Promise.all(LIBS.map(loadScript)).catch(function(e){ libsPromise = null; throw e; });
+    return libsPromise;
+  }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function txt(el){ return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; }
+
+  function enhance(wrap){
+    wrap.querySelectorAll('table.results-table, .results-table-wrap table').forEach(function(table){
+      if(table.getAttribute('data-pdf')) return;
+      table.setAttribute('data-pdf', '1');
+      var hr = table.querySelector('thead tr'); if(!hr) return;
+      var emptyTh = null;
+      hr.querySelectorAll('th').forEach(function(th){ if(!emptyTh && !th.textContent.trim()) emptyTh = th; });
+      var addedCol = false;
+      if(emptyTh){ emptyTh.textContent = 'PDF'; emptyTh.className = 'pdf-th'; }
+      else { var th = document.createElement('th'); th.textContent = 'PDF'; th.className = 'pdf-th'; hr.appendChild(th); addedCol = true; }
+      table.querySelectorAll('tbody > tr').forEach(function(tr){
+        if(tr.classList.contains('detail-row')){
+          if(addedCol){ var td0 = tr.children[0]; if(td0 && td0.colSpan) td0.colSpan = td0.colSpan + 1; }
+          return;
+        }
+        var cell = tr.querySelector('td.pdf-cell');
+        if(!cell){ cell = document.createElement('td'); cell.className = 'pdf-cell'; tr.appendChild(cell); }
+        cell.innerHTML = '';
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'pdf-btn'; b.textContent = '📄 PDF';
+        cell.appendChild(b);
+      });
+    });
+  }
+
+  function buildReport(tr){
+    var table = tr.closest('table');
+    var ths = Array.prototype.map.call(table.querySelectorAll('thead th'), txt);
+    var cells = Array.prototype.slice.call(tr.children);
+    var heading = table.closest('.results-table-wrap'); heading = heading && heading.parentElement ? heading.parentElement.querySelector('.teacher-heading') : null;
+    var teacher = heading ? txt(heading).replace(/\(.*$/, '').replace(/^\S*\s/, function(m){ return /[A-Za-zƏəÖöÜüÇçŞşĞğİı]/.test(m) ? m : ''; }).trim() : '';
+    var nx = tr.nextElementSibling, detailHtml = '';
+    if(nx && nx.classList.contains('detail-row') && nx.children[0]) detailHtml = nx.children[0].innerHTML;
+    var rowsHtml = '', name = txt(cells[0]), group = '';
+    for(var i = 0; i < cells.length; i++){
+      if(cells[i].classList.contains('pdf-cell')) continue;
+      var label = ths[i] || '';
+      var val = txt(cells[i]);
+      if(/^qrup$/i.test(label)) group = val;
+      rowsHtml += '<tr><td style="padding:7px 12px;border:1px solid #e3d9c3;background:#faf6ea;font-weight:800;width:34%;">' + esc(label || '—') +
+                  '</td><td style="padding:7px 12px;border:1px solid #e3d9c3;font-weight:700;">' + esc(val) + '</td></tr>';
+    }
+    var logo = document.querySelector('img.td-logo, .td-logo, img.js-logo');
+    var logoHtml = (logo && logo.src && logo.src.indexOf('data:') === 0) ? '<img src="' + logo.src + '" style="width:80px;height:auto;display:block;margin:0 auto 8px;">' : '';
+    var title = document.title || 'TD School imtahanı';
+    var html = '<div style="width:760px;box-sizing:border-box;padding:28px 30px;background:#ffffff;color:#2C3B4E;font-family:Nunito,Arial,sans-serif;">' +
+      logoHtml +
+      '<div style="text-align:center;font-family:Fredoka,Nunito,Arial,sans-serif;font-size:22px;font-weight:700;margin-bottom:4px;">' + esc(title) + '</div>' +
+      '<div style="text-align:center;font-size:13px;font-weight:700;color:#6b7a8c;margin-bottom:18px;">TD School — şagird nəticəsi' + (teacher ? ' · ' + esc(teacher) : '') + '</div>' +
+      '<table style="border-collapse:collapse;width:100%;font-size:14px;margin-bottom:18px;">' + rowsHtml + '</table>' +
+      (detailHtml ? '<div style="font-family:Fredoka,Nunito,Arial,sans-serif;font-size:16px;font-weight:700;margin:6px 0 8px;">Ətraflı cavablar</div><div class="pdf-detail">' + detailHtml + '</div>' : '') +
+      '</div>';
+    return { html: html, name: name, group: group };
+  }
+
+  async function makePdf(tr, btn){
+    var old = btn.textContent; btn.disabled = true; btn.textContent = '⏳ ...';
+    var box = null;
+    try{
+      await loadLibs();
+      var rep = buildReport(tr);
+      box = document.createElement('div');
+      box.style.cssText = 'position:absolute;left:-10000px;top:0;z-index:-1;background:#fff;';
+      box.innerHTML = rep.html;
+      document.body.appendChild(box);
+      if(document.fonts && document.fonts.ready) { try{ await document.fonts.ready; }catch(e){} }
+      var canvas = await window.html2canvas(box.firstChild, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+      var pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'p' });
+      var m = 10, imgW = 210 - 2 * m, usableH = 297 - 2 * m;
+      var pxPerMm = canvas.width / imgW, sliceH = Math.floor(usableH * pxPerMm);
+      for(var y = 0, p = 0; y < canvas.height; y += sliceH, p++){
+        var h = Math.min(sliceH, canvas.height - y);
+        var c = document.createElement('canvas'); c.width = canvas.width; c.height = h;
+        var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, h);
+        ctx.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+        if(p > 0) pdf.addPage();
+        pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, imgW, h / pxPerMm);
+      }
+      var fname = (rep.name + (rep.group ? '_' + rep.group : '')).replace(/[\\\/:*?"<>|]+/g, '').replace(/\s+/g, '_') || 'netice';
+      pdf.save(fname + '.pdf');
+    }catch(err){
+      console.error('PDF error:', err);
+      alert('PDF yaradılmadı. İnternet bağlantısını yoxlayıb yenidən cəhd edin.');
+    }finally{
+      if(box && box.parentNode) box.parentNode.removeChild(box);
+      btn.disabled = false; btn.textContent = old;
+    }
+  }
+
+  function init(){
+    var wrap = document.getElementById('resultsTableWrap'); if(!wrap) return;
+    new MutationObserver(function(){ enhance(wrap); }).observe(wrap, { childList: true });
+    wrap.addEventListener('click', function(e){
+      var btn = e.target.closest ? e.target.closest('.pdf-btn') : null; if(!btn) return;
+      var tr = btn.closest('tr'); if(tr) makePdf(tr, btn);
+    });
+    enhance(wrap);
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+
 
 </body>
 </html>
